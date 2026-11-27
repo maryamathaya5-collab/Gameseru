@@ -277,6 +277,36 @@ textarea { min-height: 90px; resize: vertical; }
 .pill.off { background: #eef2f7; color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
+/* ---------- Mini-game pemanasan ---------- */
+.wu-card-wrap { max-width: 640px; margin: 0 auto; }
+.wu-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.wu-head h2, .wu-result h2 { margin: 0; }
+.wu-emoji { font-size: 3rem; line-height: 1; } .wu-emoji.big { font-size: 4rem; }
+.wu-how { font-size: 1.15rem; margin: 8px 0 14px; }
+.wu-bar { justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.wu-bar h3 { margin: 0; }
+.wu-skipall { display: block; margin-top: 14px; font-size: .95rem; color: #5b6b82; }
+.wu-arena { position: relative; height: min(52vh, 340px); overflow: hidden; border-radius: 18px; border: 3px solid var(--line); margin: 6px 0 14px;
+  background: linear-gradient(#bfe8ff, #e9f8ff 70%, #cdeeb8 100%); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.wu-arena.wu-shake { animation: shake .3s; }
+.wu-item { position: absolute; border: 0; background: transparent; cursor: pointer; padding: 6px; font-size: 2.6rem; line-height: 1; touch-action: manipulation; }
+.wu-fall { top: -60px; animation: wufall linear forwards; }
+.wu-rise { bottom: -90px; animation: wurise linear forwards; }
+@keyframes wufall { to { transform: translateY(380px); } }
+@keyframes wurise { to { transform: translateY(-420px); } }
+.wu-pop { animation: wupop .18s forwards !important; }
+@keyframes wupop { to { transform: scale(1.6); opacity: 0; } }
+.wu-balloon { width: 62px; height: 76px; border-radius: 50% 50% 48% 48%; font-family: var(--font-d); font-weight: 800; font-size: 1.7rem; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.25); border: 3px solid var(--line); padding: 0; }
+.wu-balloon::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 22px; background: var(--line); }
+.wu-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 12px; height: 100%; align-content: center; }
+.wu-card { position: relative; aspect-ratio: 1 / 1; border-radius: 16px; border: 3px solid var(--line); background: var(--gold); font-size: 2.4rem; cursor: pointer; padding: 0; }
+.wu-card .wu-face { display: none; } .wu-card.up .wu-face, .wu-card.ok .wu-face { display: inline; } .wu-card.up .wu-back, .wu-card.ok .wu-back { display: none; }
+.wu-card.up { background: #fff; } .wu-card.ok { background: var(--green-l); animation: pop .3s; }
+.wu-result { text-align: center; } .wu-stars { font-size: 2.2rem; margin: 6px 0 14px; letter-spacing: 4px; }
+.wu-result .row { justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .wu-arena.wu-shake { animation: none; } }
+.wu-skipall input { width: auto; min-height: 0; height: 20px; display: inline-block; vertical-align: middle; margin: 0 6px 0 0; }
+
 </style>
 </head>
 <body>
@@ -903,6 +933,147 @@ shop_items: [{"id": "hat_baret", "name": "Topi Baret", "slot": "hat", "emoji": "
 
 </script>
 <script>
+/* Mini-game pemanasan: tampil sebelum soal dimulai (misi, Boss, harian).
+   Murni hiburan: tidak memberi poin/XP/koin dan tidak menyentuh server, jadi aturan poin tetap aman.
+   Dimainkan SEBELUM start_attempt, sehingga waktu Boss Battle tidak terpakai. */
+(function () {
+  const MQ = window.MQ, h = MQ.h;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const stars = (n) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
+  let last = null;
+
+  /* Tiap permainan: start(arena, ctx) -> mulai; ctx.score(n) memperbarui skor, ctx.end(text, jumlahBintang) mengakhiri. */
+  const GAMES = [
+    { id: 'bintang', name: 'Tangkap Bintang', emoji: '⭐', secs: 15,
+      how: 'Ketuk bintang ⭐ yang jatuh sebanyak-banyaknya. Jangan ketuk awan ☁️!',
+      start(arena, c) {
+        let n = 0;
+        const spawn = () => {
+          const star = Math.random() < 0.78;
+          const el = h('button', { type: 'button', class: 'wu-item wu-fall', 'aria-label': star ? 'bintang' : 'awan', style: { left: rnd(4, 82) + '%', animationDuration: rnd(2.2, 3.4) + 's' } }, star ? '⭐' : '☁️');
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); if (el.dataset.done) return; el.dataset.done = 1;
+            if (star) { n++; MQ.sfx.coin(); el.classList.add('wu-pop'); } else { n = Math.max(0, n - 1); MQ.sfx.wrong(); el.classList.add('wu-pop'); arena.classList.add('wu-shake'); setTimeout(() => arena.classList.remove('wu-shake'), 300); }
+            c.score(n); setTimeout(() => el.remove(), 180);
+          });
+          el.addEventListener('animationend', (e) => { if (e.animationName === 'wufall') el.remove(); });
+          arena.appendChild(el);
+        };
+        c.every(650, spawn); spawn();
+        c.onEnd = () => ({ text: n ? `Kamu menangkap ${n} bintang!` : 'Coba lagi, kamu pasti bisa!', stars: n >= 10 ? 3 : n >= 6 ? 2 : 1 });
+      } },
+    { id: 'balon', name: 'Pecahkan Balon', emoji: '🎈', secs: 15,
+      how: null,
+      start(arena, c) {
+        const target = 1 + Math.floor(Math.random() * 10); let n = 0;
+        c.setHow(`Pecahkan semua balon bernomor ${target}!`);
+        const colors = ['#ff6b6b', '#4fb0ee', '#58c04a', '#ffc83d', '#c58cff', '#ff8a3d'];
+        const spawn = () => {
+          const v = Math.random() < 0.4 ? target : pick([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((x) => x !== target));
+          const el = h('button', { type: 'button', class: 'wu-item wu-balloon wu-rise', 'aria-label': 'balon ' + v, style: { left: rnd(4, 78) + '%', background: pick(colors), animationDuration: rnd(3.2, 4.4) + 's' } }, String(v));
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); if (el.dataset.done) return; el.dataset.done = 1;
+            if (v === target) { n++; MQ.sfx.coin(); el.classList.add('wu-pop'); } else { n = Math.max(0, n - 1); MQ.sfx.wrong(); el.classList.add('wu-pop'); arena.classList.add('wu-shake'); setTimeout(() => arena.classList.remove('wu-shake'), 300); }
+            c.score(n); setTimeout(() => el.remove(), 180);
+          });
+          el.addEventListener('animationend', (e) => { if (e.animationName === 'wurise') el.remove(); });
+          arena.appendChild(el);
+        };
+        c.every(700, spawn); spawn();
+        c.onEnd = () => ({ text: n ? `Kamu memecahkan ${n} balon ${target}!` : 'Coba lagi, kamu pasti bisa!', stars: n >= 7 ? 3 : n >= 4 ? 2 : 1 });
+      } },
+    { id: 'kartu', name: 'Cocokkan Kartu', emoji: '🃏', secs: 40,
+      how: 'Balik dua kartu. Kalau gambarnya sama, pasangan itu tetap terbuka. Temukan semua pasangan!',
+      start(arena, c) {
+        const faces = shuffle(['🐱', '🐶', '🐰', '🦊', '🐼', '🐯', '🐸', '🦁']).slice(0, 4);
+        const cards = shuffle(faces.concat(faces)); let open = [], moves = 0, matched = 0, lock = false;
+        const grid = h('div', { class: 'wu-grid' }); arena.appendChild(grid);
+        cards.forEach((f) => {
+          const b = h('button', { type: 'button', class: 'wu-card', 'aria-label': 'kartu tertutup' }, h('span', { class: 'wu-back' }, '❓'), h('span', { class: 'wu-face' }, f));
+          b.addEventListener('click', () => {
+            if (lock || b.classList.contains('up') || b.classList.contains('ok')) return;
+            b.classList.add('up'); MQ.sfx.click(); open.push(b);
+            if (open.length === 2) {
+              moves++; c.score(moves); lock = true;
+              const [x, y] = open; open = [];
+              if (x.textContent === y.textContent) { setTimeout(() => { x.classList.add('ok'); y.classList.add('ok'); MQ.sfx.coin(); lock = false; if (++matched === 4) c.finish(); }, 350); }
+              else setTimeout(() => { x.classList.remove('up'); y.classList.remove('up'); lock = false; }, 800);
+            }
+          });
+          grid.appendChild(b);
+        });
+        c.scoreLabel = (v) => `Langkah: ${v}`; c.score(0);
+        c.onEnd = () => matched === 4 ? ({ text: `Semua pasangan ketemu dalam ${moves} langkah!`, stars: moves <= 6 ? 3 : moves <= 9 ? 2 : 1 }) : ({ text: `Kamu menemukan ${matched} dari 4 pasangan.`, stars: matched >= 3 ? 2 : 1 });
+      } }
+  ];
+
+  MQ.warmupGames = GAMES;
+  MQ.warmupSeconds = 0; // 0 = bawaan tiap permainan (dipakai pengujian untuk mempercepat)
+
+  /* Menampilkan pemanasan di dalam `host`; promise selesai saat pemain menekan "Mulai soal" atau "Lewati". */
+  MQ.warmup = function (host, o) {
+    return new Promise((resolve) => {
+      let g = o && o.game ? GAMES.find((x) => x.id === o.game) : pick(GAMES.filter((x) => x.id !== last));
+      last = g.id;
+      let timers = [];
+      const clear = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); timers = []; };
+      const done = () => { clear(); resolve(); };
+      const box = h('div', { class: 'card wu-card-wrap' });
+      MQ.clear(host); host.appendChild(box);
+
+      const intro = () => {
+        clear(); MQ.clear(box);
+        const skipAll = h('input', { type: 'checkbox', id: 'wu-skipall' });
+        box.appendChild(h('div', null,
+          h('div', { class: 'wu-head' }, h('span', { class: 'wu-emoji', 'aria-hidden': 'true' }, g.emoji), h('div', null, h('div', { class: 'muted' }, 'Pemanasan sebelum soal'), h('h2', null, g.name))),
+          h('p', { class: 'wu-how', id: 'wu-how' }, g.how || 'Siap?'),
+          h('div', { class: 'row' }, h('button', { class: 'btn green', type: 'button', onclick: play }, 'Mulai main! ▶'), h('button', { class: 'btn ghost wu-skip', type: 'button', onclick: done }, 'Lewati')),
+          h('label', { class: 'wu-skipall', for: 'wu-skipall' }, skipAll, ' Lewati pemanasan sampai aplikasi ditutup')));
+        skipAll.addEventListener('change', () => { MQ.warmSkip = skipAll.checked; });
+        if (g.id === 'balon') { /* nomor target dipilih saat mulai */ box.querySelector('#wu-how').textContent = 'Pecahkan balon yang bernomor sama dengan angka target. Salah pecah mengurangi skor!'; }
+      };
+
+      const play = () => {
+        clear(); MQ.clear(box);
+        const secs = MQ.warmupSeconds || g.secs;
+        let left = secs, ended = false, value = 0;
+        const timerChip = h('span', { class: 'chip orange', id: 'wu-time' }, '⏱ ' + left);
+        const scoreChip = h('span', { class: 'chip gold', id: 'wu-score' }, g.id === 'kartu' ? 'Langkah: 0' : '⭐ 0');
+        const how = h('p', { class: 'wu-how' }, g.how || '');
+        const arena = h('div', { class: 'wu-arena', 'aria-label': 'Area permainan' });
+        box.appendChild(h('div', null, h('div', { class: 'row wu-bar' }, h('h3', null, g.emoji + ' ' + g.name), timerChip, scoreChip), how, arena,
+          h('div', { class: 'row' }, h('button', { class: 'btn small ghost wu-skip', type: 'button', onclick: done }, 'Lewati'))));
+        const ctx = {
+          onEnd: null, scoreLabel: null,
+          setHow(t) { how.textContent = t; },
+          score(v) { value = v; scoreChip.textContent = ctx.scoreLabel ? ctx.scoreLabel(v) : '⭐ ' + v; },
+          every(ms, fn) { timers.push(setInterval(() => { if (!ended && document.body.contains(arena)) fn(); }, ms)); },
+          finish() { end(); }
+        };
+        const end = () => {
+          if (ended) return; ended = true; clear();
+          const r = ctx.onEnd ? ctx.onEnd() : { text: 'Selesai!', stars: 1 };
+          MQ.clear(box); MQ.sfx.win();
+          box.appendChild(h('div', { class: 'wu-result' }, h('div', { class: 'wu-emoji big', 'aria-hidden': 'true' }, '🎉'), h('h2', null, 'Pemanasan selesai!'), h('p', { class: 'wu-how' }, r.text),
+            h('div', { class: 'wu-stars', 'aria-label': r.stars + ' bintang' }, stars(r.stars)),
+            h('div', { class: 'row' }, h('button', { class: 'btn green wu-go', type: 'button', onclick: done }, 'Mulai soal ▶'), h('button', { class: 'btn ghost', type: 'button', onclick: play }, 'Main lagi ↻'))));
+          if (MQ.confetti) MQ.confetti(24);
+        };
+        g.start(arena, ctx);
+        timers.push(setInterval(() => {
+          if (!document.body.contains(arena)) { clear(); return; }
+          left--; timerChip.textContent = '⏱ ' + Math.max(0, left); if (left <= 3 && left > 0) MQ.sfx.tick(); if (left <= 0) end();
+        }, 1000));
+      };
+      intro();
+    });
+  };
+})();
+
+</script>
+<script>
 /* MathQuest Deha — aplikasi siswa: masuk, peta, misi, kuis, harian, peringkat, toko, profil. */
 (function () {
   const MQ = window.MQ, h = MQ.h;
@@ -922,10 +1093,18 @@ shop_items: [{"id": "hat_baret", "name": "Topi Baret", "slot": "hat", "emoji": "
       const a = h('a', { href: URL.createObjectURL(new Blob([window.MQLocal.backup()], { type: 'application/json' })), download: 'cadangan-mathquest-' + new Date().toISOString().slice(0, 10) + '.json' });
       document.body.appendChild(a); a.click(); a.remove(); msg.textContent = 'Cadangan tersimpan di folder Unduhan.'; msg.className = 'pos';
     };
+    // Cadangan lewat teks: berfungsi juga di tempat yang memblokir unduhan berkas.
+    const area = h('textarea', { id: 'mq-backup-text', rows: 4, spellcheck: 'false', placeholder: 'Teks cadangan muncul di sini. Untuk memulihkan, tempel teks cadangan di sini.', style: { width: '100%', fontSize: '.8rem' } });
+    const showText = () => { area.value = window.MQLocal.backup(); area.select(); msg.textContent = 'Teks cadangan siap. Tekan Salin lalu simpan di catatan/WhatsApp.'; msg.className = 'pos'; };
+    const copy = async () => { try { await navigator.clipboard.writeText(area.value); msg.textContent = 'Tersalin.'; msg.className = 'pos'; } catch (e) { area.select(); msg.textContent = 'Teks sudah terpilih. Salin dengan Ctrl+C / tahan lalu Salin.'; } };
+    const restoreText = () => { try { window.MQLocal.restore(area.value); location.hash = '#/login'; location.reload(); } catch (e) { msg.textContent = e.message; msg.className = 'err'; } };
     return h('div', { class: 'card' }, h('h3', null, '💾 Cadangan data'),
       h('p', { class: 'muted' }, 'Data permainan tersimpan di browser ini saja. Simpan cadangan secara berkala supaya tidak hilang, atau untuk pindah ke perangkat lain.'),
       h('div', { class: 'row' }, h('button', { class: 'btn small orange', type: 'button', onclick: save }, 'Simpan cadangan'),
-        h('button', { class: 'btn small ghost', type: 'button', onclick: () => file.click() }, 'Pulihkan dari cadangan'), file), msg);
+        h('button', { class: 'btn small ghost', type: 'button', onclick: () => file.click() }, 'Pulihkan dari berkas'), file),
+      h('div', { class: 'row' }, h('button', { class: 'btn small ghost', type: 'button', onclick: showText }, 'Tampilkan teks cadangan'),
+        h('button', { class: 'btn small ghost', type: 'button', onclick: copy }, 'Salin'), h('button', { class: 'btn small ghost', type: 'button', onclick: restoreText }, 'Pulihkan dari teks')),
+      area, msg);
   }
   MQ.S = { regions: [], missions: [], badges: [], levels: [], rules: {}, shop: [] };
   MQ.me = null; MQ.prog = null;
@@ -1165,6 +1344,8 @@ shop_items: [{"id": "hat_baret", "name": "Topi Baret", "slot": "hat", "emoji": "
   /* ---------- KUIS ---------- */
   async function startQuiz(o) {
     let data;
+    stopTimer();
+    if (MQ.warmup && !MQ.warmSkip) await MQ.warmup(app(), o);   // mini-game pemanasan dulu, baru soal
     try { data = await MQ.api.rpc('start_attempt', { p_kind: o.kind, p_ref: o.ref == null ? null : o.ref, p_quest: o.quest || null }); }
     catch (e) { MQ.toast(e.message, 'bad'); return; }
     const st = { o, id: data.attempt_id, qs: data.questions, i: 0, busy: false, hint: {}, secs: data.seconds || 0, levelBefore: MQ.levelInfo(MQ.me.xp).cur.level };

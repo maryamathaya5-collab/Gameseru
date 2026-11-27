@@ -17,10 +17,18 @@
       const a = h('a', { href: URL.createObjectURL(new Blob([window.MQLocal.backup()], { type: 'application/json' })), download: 'cadangan-mathquest-' + new Date().toISOString().slice(0, 10) + '.json' });
       document.body.appendChild(a); a.click(); a.remove(); msg.textContent = 'Cadangan tersimpan di folder Unduhan.'; msg.className = 'pos';
     };
+    // Cadangan lewat teks: berfungsi juga di tempat yang memblokir unduhan berkas.
+    const area = h('textarea', { id: 'mq-backup-text', rows: 4, spellcheck: 'false', placeholder: 'Teks cadangan muncul di sini. Untuk memulihkan, tempel teks cadangan di sini.', style: { width: '100%', fontSize: '.8rem' } });
+    const showText = () => { area.value = window.MQLocal.backup(); area.select(); msg.textContent = 'Teks cadangan siap. Tekan Salin lalu simpan di catatan/WhatsApp.'; msg.className = 'pos'; };
+    const copy = async () => { try { await navigator.clipboard.writeText(area.value); msg.textContent = 'Tersalin.'; msg.className = 'pos'; } catch (e) { area.select(); msg.textContent = 'Teks sudah terpilih. Salin dengan Ctrl+C / tahan lalu Salin.'; } };
+    const restoreText = () => { try { window.MQLocal.restore(area.value); location.hash = '#/login'; location.reload(); } catch (e) { msg.textContent = e.message; msg.className = 'err'; } };
     return h('div', { class: 'card' }, h('h3', null, '💾 Cadangan data'),
       h('p', { class: 'muted' }, 'Data permainan tersimpan di browser ini saja. Simpan cadangan secara berkala supaya tidak hilang, atau untuk pindah ke perangkat lain.'),
       h('div', { class: 'row' }, h('button', { class: 'btn small orange', type: 'button', onclick: save }, 'Simpan cadangan'),
-        h('button', { class: 'btn small ghost', type: 'button', onclick: () => file.click() }, 'Pulihkan dari cadangan'), file), msg);
+        h('button', { class: 'btn small ghost', type: 'button', onclick: () => file.click() }, 'Pulihkan dari berkas'), file),
+      h('div', { class: 'row' }, h('button', { class: 'btn small ghost', type: 'button', onclick: showText }, 'Tampilkan teks cadangan'),
+        h('button', { class: 'btn small ghost', type: 'button', onclick: copy }, 'Salin'), h('button', { class: 'btn small ghost', type: 'button', onclick: restoreText }, 'Pulihkan dari teks')),
+      area, msg);
   }
   MQ.S = { regions: [], missions: [], badges: [], levels: [], rules: {}, shop: [] };
   MQ.me = null; MQ.prog = null;
@@ -260,6 +268,8 @@
   /* ---------- KUIS ---------- */
   async function startQuiz(o) {
     let data;
+    stopTimer();
+    if (MQ.warmup && !MQ.warmSkip) await MQ.warmup(app(), o);   // mini-game pemanasan dulu, baru soal
     try { data = await MQ.api.rpc('start_attempt', { p_kind: o.kind, p_ref: o.ref == null ? null : o.ref, p_quest: o.quest || null }); }
     catch (e) { MQ.toast(e.message, 'bad'); return; }
     const st = { o, id: data.attempt_id, qs: data.questions, i: 0, busy: false, hint: {}, secs: data.seconds || 0, levelBefore: MQ.levelInfo(MQ.me.xp).cur.level };

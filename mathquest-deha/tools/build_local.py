@@ -9,7 +9,7 @@ def js(src):
 parts = [
     'window.MQ_CONFIG = { API_URL: "", MODE: "local" };',
     rd('local', 'data.js'), rd('web', 'js', 'ui.js'), rd('local', 'local.js'),
-    rd('web', 'js', 'api.js'), rd('web', 'js', 'avatar.js'), rd('web', 'js', 'app.js'), 'MQ.boot();']
+    rd('web', 'js', 'api.js'), rd('web', 'js', 'avatar.js'), rd('web', 'js', 'warmup.js'), rd('web', 'js', 'app.js'), 'MQ.boot();']
 html = rd('web', 'index.html')
 head, _ = html.split('<link rel="stylesheet" href="styles.css">')
 out = head + '<style>\n' + rd('web', 'styles.css') + '\n</style>\n</head>\n<body>\n' + \
@@ -19,3 +19,11 @@ out = head + '<style>\n' + rd('web', 'styles.css') + '\n</style>\n</head>\n<body
 dst = os.path.join(R, 'local', 'MathQuest-Deha-Lokal.html')
 open(dst, 'w', encoding='utf-8').write(out)
 print('ok', os.path.normpath(dst), len(out) // 1024, 'KB')
+
+# Versi untuk Artifact (tanpa <html>/<head>/<body>; kerangka ditambahkan saat terbit)
+fonts = ''.join(re.findall(r'<link[^>]+(?:googleapis|gstatic)[^>]*>\n?', html))
+art = '<title>MathQuest Deha</title>\n' + fonts + '<style>\n' + rd('web', 'styles.css') + '\n</style>\n' + \
+    '<div id="app"><div class="loading"><span class="spin">⭐</span><br>Memuat petualangan…</div></div>\n' + \
+    ''.join('<script>\n' + js(p) + '\n</script>\n' for p in parts)
+open(os.path.join(R, 'local', 'artifact.html'), 'w', encoding='utf-8').write(art)
+print('artifact', len(art) // 1024, 'KB')
